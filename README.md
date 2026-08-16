@@ -12,13 +12,13 @@ quick personal notes on how kda works, written to build intuition before diving 
 
 standard softmax attention for a query at time $t$:
 
-$$\mathbf{o}_t = \sum_{i \le t} \text{softmax}(\mathbf{q}_t^\top \mathbf{k}_i) \, \mathbf{v}_i = \sum_{i \le t} \frac{\exp(\mathbf{q}_t^\top \mathbf{k}_i)}{\sum_j \exp(\mathbf{q}_t^\top \mathbf{k}_j)} \, \mathbf{v}_i$$
+$$\mathbf{o}_t = \sum_{i \le t} \text{softmax}(\mathbf{q}_t^\top \mathbf{k}_i)  \mathbf{v}_i = \sum_{i \le t} \frac{\exp(\mathbf{q}_t^\top \mathbf{k}_i)}{\sum_j \exp(\mathbf{q}_t^\top \mathbf{k}_j)}  \mathbf{v}_i$$
 
 the problem: to compute $\mathbf{o}_t$ you need every $\mathbf{k}_i, \mathbf{v}_i$ from the past — that's the kv cache, and it grows linearly with sequence length. this is what makes long-context inference expensive.
 
 now, what if we drop the softmax (no more exponential, no normalization) and just keep the raw similarity score?
 
-$$\mathbf{o}_t = \sum_{i \le t} (\mathbf{q}_t^\top \mathbf{k}_i) \, \mathbf{v}_i$$
+$$\mathbf{o}_t = \sum_{i \le t} (\mathbf{q}_t^\top \mathbf{k}_i)  \mathbf{v}_i$$
 
 since $\mathbf{q}_t^\top \mathbf{k}_i$ is just a scalar, we can move $\mathbf{q}_t$ outside the sum:
 
@@ -40,7 +40,7 @@ $\mathbf{S}_t$ just keeps accumulating $\mathbf{k}_t \mathbf{v}_t^\top$ forever 
 
 instead of blindly adding $\mathbf{k}_t \mathbf{v}_t^\top$, first check what value is *currently* stored for this key, then only write the difference (the "delta"):
 
-$$\mathbf{S}_t = \mathbf{S}_{t-1} + \beta_t\, \mathbf{k}_t \left(\mathbf{v}_t - \mathbf{S}_{t-1}^\top \mathbf{k}_t\right)^\top = (\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top)\, \mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top$$
+$$\mathbf{S}_t = \mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \left(\mathbf{v}_t - \mathbf{S}_{t-1}^\top \mathbf{k}_t\right)^\top = (\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top) \mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top$$
 
 $\beta_t$ is like a learning rate controlling how much of the correction to apply. this stops old and new writes under the same key from interfering with each other.
 
@@ -50,7 +50,7 @@ still a problem though: deltanet never forgets. every correction still lives in 
 
 add a decay term $\alpha_t \in [0,1]$ that shrinks the whole state a bit before writing the new correction:
 
-$$\mathbf{S}_t = (\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top)\, \alpha_t\, \mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top$$
+$$\mathbf{S}_t = (\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top) \alpha_t \mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top$$
 
 $\alpha_t$ is data-dependent (computed from the current token), so the model learns when to forget aggressively (new topic) vs. keep things around (still relevant context). but here $\alpha_t$ is a single scalar — every dimension of $\mathbf{S}$ decays at exactly the same rate.
 
@@ -58,7 +58,7 @@ $\alpha_t$ is data-dependent (computed from the current token), so the model lea
 
 this is the actual contribution of the paper. instead of one scalar $\alpha_t$ for the whole state, use a **vector** $\boldsymbol{\alpha}_t \in [0,1]^{d_k}$ — one decay rate per channel/dimension:
 
-$$\mathbf{S}_t = (\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top)\, \text{diag}(\boldsymbol{\alpha}_t)\, \mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top$$
+$$\mathbf{S}_t = (\mathbf{I} - \beta_t \mathbf{k}_t \mathbf{k}_t^\top) \text{diag}(\boldsymbol{\alpha}_t) \mathbf{S}_{t-1} + \beta_t \mathbf{k}_t \mathbf{v}_t^\top$$
 
 why this matters: different dimensions can now forget at different speeds. some channels can hold onto long-range info (slow decay), others track short-range/local stuff (fast decay). this is basically the same trick rope uses for positional info (different rotation frequency per dimension pair), except here it's a learnable decay instead of a fixed rotation. that's why the paper frames kda as acting like a *learnable positional encoding*.
 

@@ -1,6 +1,6 @@
 # kimi delta attention (kda)
 
-paper: "kimi linear: an expressive, efficient attention architecture" — kimi team (moonshot ai), arxiv:2510.26692
+paper: "Kimi Linear: An Expressive, Efficient Attention Architecture" — Kimi Team (Moonshot AI), arxiv:2510.26692
 
 ![kda architecture](KDA.png)
 
